@@ -6,6 +6,18 @@ import CoreImage
 import CoreML
 import CoreMedia
 import ReplayKit
+import AVFoundation
+
+/// 原生相机帧的 Flutter 纹理:把一个 CVPixelBuffer 交给 Flutter 直接显示。
+/// 这是"自己拥有相机管线"的第一步 —— 有了它,帧在**任何时刻**(包括录像中)
+/// 都能拿到,不必再用 ReplayKit 抓屏。
+public class CameraPreviewTexture: NSObject, FlutterTexture {
+  var latest: CVPixelBuffer?
+  public func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
+    guard let b = latest else { return nil }
+    return Unmanaged.passRetained(b)
+  }
+}
 #if canImport(onnxruntime_objc)
 import onnxruntime_objc
 #endif
@@ -23,11 +35,23 @@ import onnxruntime_objc
 let kLiveVisionOn = false
 let kLiveFlowOn = false
 
-public class VisionTrackerPlugin: NSObject, FlutterPlugin {  public static func register(with registrar: FlutterPluginRegistrar) {
+public class VisionTrackerPlugin: NSObject, FlutterPlugin,
+  AVCaptureVideoDataOutputSampleBufferDelegate
+{
+  // ── 原生相机源 ──
+  private var camSession: AVCaptureSession?
+  private var camOut: AVCaptureVideoDataOutput?
+  private var camTex: CameraPreviewTexture?
+  private var camTexId: Int64 = -1
+  private var texRegistry: FlutterTextureRegistry?
+  private let camQueue = DispatchQueue(label: "cam.frames")
+  /// 原生相机模式下的 YOLO 节流
+  private var nativeYoloLast: CFAbsoluteTime = 0  public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "vision_tracker", binaryMessenger: registrar.messenger())
     let instance = VisionTrackerPlugin()
     registrar.addMethodCallDelegate(instance, channel: channel)
+    instance.texRegistry = registrar.textures()
 
     // 实时跟踪的事件通道:只回传**框坐标**(每帧 4~5 个数),
     // 不传图像 —— 抓屏一帧 1170×2532 约 3MB,传图像平台通道撑不住。
@@ -59,8 +83,109 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin {  public static func 
       handleDetectYolo(call, result: result)
     case "perfInfo":
       result(perfInfo())
+    case "startCamera":
+      handleStartCamera(call, result: result)
+    case "stopCamera":
+      handleStopCamera()
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // ─────────────── 原生相机源(自建管线)───────────────
+
+  /// 启动自带相机会话,返回 Flutter 纹理 id(失败 -1)。
+  /// 关键:用 AVCaptureVideoDataOutput 而不是 MovieFileOutput ——
+  /// 这样**任何时刻**(含录制中)都能拿到帧,不再需要 ReplayKit 抓屏,
+  /// 这也是抖音式实时特效的基础。
+  private func handleStartCamera(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if camSession != nil {
+      result(Int(camTexId))
+      return
+    }
+    guard let dev = AVCaptureDevice.default(
+      .builtInWideAngleCamera, for: .video, position: .back)
+    else {
+      result(-1)
+      return
+    }
+    let s = AVCaptureSession()
+    s.sessionPreset = .hd1280x720
+    do {
+      let input = try AVCaptureDeviceInput(device: dev)
+      guard s.canAddInput(input) else {
+        result(-1)
+        return
+      }
+      s.addInput(input)
+      let out = AVCaptureVideoDataOutput()
+      out.videoSettings = [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+      ]
+      out.alwaysDiscardsLateVideoFrames = true
+      out.setSampleBufferDelegate(self, queue: camQueue)
+      guard s.canAddOutput(out) else {
+        result(-1)
+        return
+      }
+      s.addOutput(out)
+      // 竖屏取景:让输出帧本身就是竖向,预览与坐标都少一层换算
+      if let conn = out.connection(with: .video), conn.isVideoOrientationSupported {
+        conn.videoOrientation = .portrait
+      }
+      let tex = CameraPreviewTexture()
+      let tid = texRegistry?.register(tex) ?? -1
+      camTex = tex
+      camTexId = Int64(tid)
+      camOut = out
+      s.startRunning()
+      camSession = s
+      nativeYoloLast = 0
+      result(Int(tid))
+    } catch {
+      result(-1)
+    }
+  }
+
+  private func handleStopCamera() {
+    camSession?.stopRunning()
+    camSession = nil
+    camOut = nil
+    if camTexId >= 0 {
+      texRegistry?.unregisterTexture(Int(camTexId))
+    }
+    camTexId = -1
+    camTex = nil
+  }
+
+  /// 每帧回调:刷新预览纹理 + 在**相机帧**上跑 YOLO(构图与训练一致)。
+  public func captureOutput(
+    _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+    from connection: AVCaptureConnection
+  ) {
+    guard let px = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+    camTex?.latest = px
+    if camTexId >= 0 {
+      texRegistry?.textureFrameAvailable(Int(camTexId))
+    }
+    // YOLO:约 12fps。坐标是**帧归一化**(整帧就是预览图),
+    // Dart 侧直接用 _imageRectToScreen 换算即可。
+    let now = CFAbsoluteTimeGetCurrent()
+    guard yoloModel != nil, now - nativeYoloLast > 0.08 else { return }
+    nativeYoloLast = now
+    guard let cg = downscaled(px, targetW: 640) else { return }
+    let dets = runYolo(on: cg)
+    var flat: [Double] = []
+    for d in dets {
+      flat.append(contentsOf: [
+        Double(d.box.minX), Double(d.box.minY),
+        Double(d.box.width), Double(d.box.height),
+        d.score, Double(d.cls),
+      ])
+    }
+    DispatchQueue.main.async { [weak self] in
+      self?.liveSink?(["ydet": flat])
     }
   }
 
