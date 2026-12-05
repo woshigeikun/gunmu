@@ -72,6 +72,26 @@ class VisionTracker {
     } catch (_) {}
   }
 
+  /// 启动自带相机会话(自建管线:AVCaptureVideoDataOutput + FlutterTexture)。
+  /// 返回纹理 id 供 `Texture(textureId:)` 显示;失败返回 -1。
+  /// 与 camera 插件**不能并存**(同一设备只能有一个 AVCaptureSession)。
+  static Future<int> startCamera() async {
+    if (!isSupported) return -1;
+    try {
+      final id = await _ch.invokeMethod<int>('startCamera');
+      return id ?? -1;
+    } catch (_) {
+      return -1;
+    }
+  }
+
+  static Future<void> stopCamera() async {
+    if (!isSupported) return;
+    try {
+      await _ch.invokeMethod<void>('stopCamera');
+    } catch (_) {}
+  }
+
   /// 性能/温度信息:{'thermal': 0..3, 'battery': 0..100, 'charging': 0/1}
   /// thermal:0=正常 1=偏热 2=热 3=很热(iOS 无公开电池温度接口,
   /// 用 ProcessInfo.thermalState 表示系统的热压力)
