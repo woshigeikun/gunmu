@@ -1,4 +1,4 @@
-﻿import Flutter
+import Flutter
 import UIKit
 import Vision
 import CoreGraphics
@@ -111,7 +111,9 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin,
       return
     }
     let s = AVCaptureSession()
-    s.sessionPreset = .hd1280x720
+    // 采集用 1080p:这一步的分辨率将来就是录像分辨率,不能按"预览够用"来选。
+    // 预览与 YOLO 在下游各自缩放(用 hd1280x720 会让成品也被限在 720p)。
+    s.sessionPreset = .hd1920x1080
     do {
       let input = try AVCaptureDeviceInput(device: dev)
       guard s.canAddInput(input) else {
