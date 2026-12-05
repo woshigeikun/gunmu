@@ -46,7 +46,9 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin,
   private var texRegistry: FlutterTextureRegistry?
   private let camQueue = DispatchQueue(label: "cam.frames")
   /// 原生相机模式下的 YOLO 节流
-  private var nativeYoloLast: CFAbsoluteTime = 0  public static func register(with registrar: FlutterPluginRegistrar) {
+  private var nativeYoloLast: CFAbsoluteTime = 0
+
+  public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "vision_tracker", binaryMessenger: registrar.messenger())
     let instance = VisionTrackerPlugin()
