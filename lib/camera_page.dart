@@ -4500,47 +4500,158 @@ class _CameraPageState extends State<CameraPage> {
       builder: (ctx) => Dialog(
         backgroundColor: Colors.black,
         insetPadding: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AspectRatio(
-              aspectRatio: controller.value.aspectRatio == 0
-                  ? 9 / 16
-                  : controller.value.aspectRatio,
-              child: VideoPlayer(controller),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _saveExport(item),
-                    icon: const Icon(
-                      Icons.ios_share,
-                      size: 16,
-                      color: Colors.redAccent,
+        child: StatefulBuilder(
+          builder: (dctx, setDlg) {
+            // 进度条需要跟着播放器位置重建:监听 controller 即可,
+            // 不用定时器(controller 本身按帧回调)。
+            return ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: controller,
+              builder: (c2, v, _) {
+                final dur = v.duration;
+                final pos = v.position > dur ? dur : v.position;
+                final total = dur.inMilliseconds <= 0 ? 1 : dur.inMilliseconds;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: v.aspectRatio == 0 ? 9 / 16 : v.aspectRatio,
+                      child: VideoPlayer(controller),
                     ),
-                    label: const Text(
-                      '保存',
-                      style: TextStyle(color: Colors.redAccent),
+                    // ── 进度条 ──
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                      child: Row(
+                        children: [
+                          Text(
+                            _fmtDur(pos),
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 11,
+                            ),
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderThemeData(
+                                trackHeight: 2,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                ),
+                                overlayShape: SliderComponentShape.noOverlay,
+                              ),
+                              child: Slider(
+                                value: (pos.inMilliseconds / total).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                activeColor: Colors.redAccent,
+                                inactiveColor: Colors.white24,
+                                onChanged: (val) {
+                                  final ms = (val * total).round();
+                                  controller.seekTo(Duration(milliseconds: ms));
+                                },
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _fmtDur(dur),
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text(
-                      '关闭',
-                      style: TextStyle(color: Colors.white70),
+                    // ── 变速(0.5x ~ 2.0x)──
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.speed,
+                            size: 14,
+                            color: Colors.white38,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Wrap(
+                              spacing: 6,
+                              children: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((
+                                sp,
+                              ) {
+                                final sel = (v.playbackSpeed - sp).abs() < 0.01;
+                                return ChoiceChip(
+                                  label: Text(
+                                    '${sp}x',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: sel
+                                          ? Colors.black
+                                          : Colors.white70,
+                                    ),
+                                  ),
+                                  selected: sel,
+                                  selectedColor: Colors.redAccent,
+                                  backgroundColor: Colors.black,
+                                  side: BorderSide(
+                                    color: sel
+                                        ? Colors.redAccent
+                                        : Colors.white24,
+                                  ),
+                                  onSelected: (_) async {
+                                    await controller.setPlaybackSpeed(sp);
+                                    setDlg(() {});
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton.icon(
+                            onPressed: () => _saveExport(item),
+                            icon: const Icon(
+                              Icons.ios_share,
+                              size: 16,
+                              color: Colors.redAccent,
+                            ),
+                            label: const Text(
+                              '保存',
+                              style: TextStyle(color: Colors.redAccent),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(dctx),
+                            child: const Text(
+                              '关闭',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
         ),
       ),
     );
     await controller.dispose();
+  }
+
+  /// 秒 → mm:ss(播放器时间显示)
+  String _fmtDur(Duration d) {
+    final m = d.inMinutes;
+    final s = d.inSeconds % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
   }
 
   /// 保存作品(走系统分享面板:可存相册/发送)
