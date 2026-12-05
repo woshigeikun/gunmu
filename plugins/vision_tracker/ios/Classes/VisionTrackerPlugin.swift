@@ -1,4 +1,4 @@
-import Flutter
+﻿import Flutter
 import UIKit
 import Vision
 import CoreGraphics
@@ -591,7 +591,7 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin {  public static func 
     // 节流到每 2 帧一次(约 30fps 抓屏 → 15fps 检测),省电且够用;
     // 检测坐标是"相对整屏"的归一化值,Dart 侧再换算到预览控件坐标。
     // 约 7fps(原来 16fps):检测不需要那么快,降频明显减少发热
-    if yoloModel != nil, now - yoloLastRun > 0.15 {
+    if yoloModel != nil, now - yoloLastRun > 0.08 {
       yoloLastRun = now
       // 关键:只把**预览区域**送去检测,而不是整屏。
       // 整屏里机台只占一小块,模型(训练的是"机台占满画面"的构图)很容易
