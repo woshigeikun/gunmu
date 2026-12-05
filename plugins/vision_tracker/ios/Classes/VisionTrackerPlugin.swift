@@ -1,4 +1,4 @@
-import Flutter
+﻿import Flutter
 import UIKit
 import Vision
 import CoreGraphics
@@ -157,7 +157,7 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin,
     camSession = nil
     camOut = nil
     if camTexId >= 0 {
-      texRegistry?.unregisterTexture(Int(camTexId))
+      texRegistry?.unregisterTexture(camTexId)
     }
     camTexId = -1
     camTex = nil
@@ -171,7 +171,7 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin,
     guard let px = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
     camTex?.latest = px
     if camTexId >= 0 {
-      texRegistry?.textureFrameAvailable(Int(camTexId))
+      texRegistry?.textureFrameAvailable(camTexId)
     }
     // YOLO:约 12fps。坐标是**帧归一化**(整帧就是预览图),
     // Dart 侧直接用 _imageRectToScreen 换算即可。
