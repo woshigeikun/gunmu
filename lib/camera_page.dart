@@ -4517,93 +4517,115 @@ class _CameraPageState extends State<CameraPage> {
                       aspectRatio: v.aspectRatio == 0 ? 9 / 16 : v.aspectRatio,
                       child: VideoPlayer(controller),
                     ),
-                    // ── 进度条 ──
+                    // ── 一条线:左进度条(5) + 右变速折叠(1)──
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                       child: Row(
                         children: [
-                          Text(
-                            _fmtDur(pos),
-                            style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 11,
-                            ),
-                          ),
                           Expanded(
-                            child: SliderTheme(
-                              data: SliderThemeData(
-                                trackHeight: 2,
-                                thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 6,
+                            flex: 5,
+                            child: Row(
+                              children: [
+                                Text(
+                                  _fmtDur(pos),
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 10,
+                                  ),
                                 ),
-                                overlayShape: SliderComponentShape.noOverlay,
-                              ),
-                              child: Slider(
-                                value: (pos.inMilliseconds / total).clamp(
-                                  0.0,
-                                  1.0,
-                                ),
-                                activeColor: Colors.redAccent,
-                                inactiveColor: Colors.white24,
-                                onChanged: (val) {
-                                  final ms = (val * total).round();
-                                  controller.seekTo(Duration(milliseconds: ms));
-                                },
-                              ),
-                            ),
-                          ),
-                          Text(
-                            _fmtDur(dur),
-                            style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // ── 变速(0.5x ~ 2.0x)──
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.speed,
-                            size: 14,
-                            color: Colors.white38,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Wrap(
-                              spacing: 6,
-                              children: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((
-                                sp,
-                              ) {
-                                final sel = (v.playbackSpeed - sp).abs() < 0.01;
-                                return ChoiceChip(
-                                  label: Text(
-                                    '${sp}x',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: sel
-                                          ? Colors.black
-                                          : Colors.white70,
+                                Expanded(
+                                  child: SliderTheme(
+                                    data: SliderThemeData(
+                                      trackHeight: 2,
+                                      thumbShape: const RoundSliderThumbShape(
+                                        enabledThumbRadius: 5,
+                                      ),
+                                      overlayShape:
+                                          SliderComponentShape.noOverlay,
+                                    ),
+                                    child: Slider(
+                                      value: (pos.inMilliseconds / total).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                      activeColor: Colors.redAccent,
+                                      inactiveColor: Colors.white24,
+                                      onChanged: (val) {
+                                        final ms = (val * total).round();
+                                        controller.seekTo(
+                                          Duration(milliseconds: ms),
+                                        );
+                                      },
                                     ),
                                   ),
-                                  selected: sel,
-                                  selectedColor: Colors.redAccent,
-                                  backgroundColor: Colors.black,
-                                  side: BorderSide(
-                                    color: sel
-                                        ? Colors.redAccent
-                                        : Colors.white24,
+                                ),
+                                Text(
+                                  _fmtDur(dur),
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 10,
                                   ),
-                                  onSelected: (_) async {
-                                    await controller.setPlaybackSpeed(sp);
-                                    setDlg(() {});
-                                  },
-                                );
-                              }).toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          // 折叠式变速:平时只显示当前倍速,点开才列出全部档位
+                          Expanded(
+                            flex: 1,
+                            child: PopupMenuButton<double>(
+                              tooltip: '播放速度',
+                              initialValue: v.playbackSpeed,
+                              color: const Color(0xFF1E1E1E),
+                              onSelected: (sp) async {
+                                await controller.setPlaybackSpeed(sp);
+                                setDlg(() {});
+                              },
+                              itemBuilder: (_) =>
+                                  [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+                                      .map(
+                                        (sp) => PopupMenuItem<double>(
+                                          value: sp,
+                                          height: 36,
+                                          child: Text(
+                                            '${sp}x',
+                                            style: TextStyle(
+                                              color:
+                                                  (v.playbackSpeed - sp).abs() <
+                                                      0.01
+                                                  ? Colors.redAccent
+                                                  : Colors.white70,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                              child: Container(
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: Colors.white24),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${v.playbackSpeed}x',
+                                      style: const TextStyle(
+                                        color: Colors.redAccent,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.arrow_drop_down,
+                                      size: 14,
+                                      color: Colors.white38,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ],
