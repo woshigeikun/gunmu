@@ -1104,7 +1104,8 @@ class _CameraPageState extends State<CameraPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '后台导出方式:${PlatformCaps.bgExportLabel}',
+                            '后台导出方式:'
+                            '${PlatformCaps.labelOf(PlatformCaps.resolveBg(_bgExportPref))}',
                             style: const TextStyle(
                               color: Colors.white54,
                               fontSize: 12,
@@ -1112,6 +1113,32 @@ class _CameraPageState extends State<CameraPage> {
                           ),
                         ),
                       ],
+                    ),
+                    // 系统与功能详情页:列出当前设备与每一项能力的可用性
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _showDeviceCapsDialog();
+                        },
+                        icon: const Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: Colors.redAccent,
+                        ),
+                        label: const Text(
+                          '查看系统与功能',
+                          style: TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -1627,6 +1654,189 @@ class _CameraPageState extends State<CameraPage> {
 
   // ── 性能/温度 HUD(设置里可开关,屏幕上方 50% 透明度显示)──
   bool _perfHud = false; // ignore: prefer_final_fields
+
+  // ── 后台导出方式偏好(仅 iOS 26+ 两种都可用时才会出现选择)──
+  BgExportPref _bgExportPref = BgExportPref.auto;
+
+  /// 原生机型标识(如 iPhone16,2),用于"系统与功能"页展示
+  String _nativeModel = '';
+
+  /// 「系统与功能」页:当前设备 + 每项能力的可用性
+  Future<void> _showDeviceCapsDialog() async {
+    if (PlatformCaps.isIOS && _nativeModel.isEmpty) {
+      final d = await VisionTracker.deviceInfo();
+      if (mounted) {
+        setState(() => _nativeModel = d['model'] ?? '');
+      }
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dctx, setDlg) {
+          final feats = PlatformCaps.features(nativeModel: _nativeModel);
+          final canChoose = PlatformCaps.supportsLiveActivity;
+          return Dialog(
+            backgroundColor: const Color(0xFF1C1C1E),
+            insetPadding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(dctx).size.height * 0.8,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '系统与功能',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(dctx),
+                          icon: const Icon(
+                            Icons.close,
+                            color: Colors.white54,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(color: Colors.white12, height: 1),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                      children: [
+                        Text(
+                          '设备:${_nativeModel.isEmpty ? "未知" : _nativeModel} · '
+                          '${PlatformCaps.osVersion}',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '后台导出方式:'
+                          '${PlatformCaps.labelOf(PlatformCaps.resolveBg(_bgExportPref))}',
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (canChoose) ...[
+                          const SizedBox(height: 4),
+                          const Text(
+                            'iOS 26+ 两种方式都可用,可自行选择:',
+                            style: TextStyle(
+                              color: Colors.white38,
+                              fontSize: 11,
+                            ),
+                          ),
+                          for (final (p, label) in [
+                            (BgExportPref.auto, '自动(优先灵动岛)'),
+                            (BgExportPref.liveActivity, '灵动岛 / 实时活动'),
+                            (BgExportPref.pip, '画中画小窗'),
+                          ])
+                            InkWell(
+                              onTap: () {
+                                setState(() => _bgExportPref = p);
+                                setDlg(() {});
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      _bgExportPref == p
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_unchecked,
+                                      size: 16,
+                                      color: _bgExportPref == p
+                                          ? Colors.redAccent
+                                          : Colors.white38,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      label,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                        const Divider(color: Colors.white12, height: 18),
+                        const Text(
+                          '功能可用性',
+                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        const SizedBox(height: 6),
+                        for (final (name, ok, note) in feats)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  ok
+                                      ? Icons.check_circle
+                                      : Icons.cancel_outlined,
+                                  size: 14,
+                                  color: ok
+                                      ? Colors.greenAccent
+                                      : Colors.white24,
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 128,
+                                  child: Text(
+                                    name,
+                                    style: TextStyle(
+                                      color: ok ? Colors.white : Colors.white38,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    note,
+                                    style: const TextStyle(
+                                      color: Colors.white38,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Timer? _perfTimer;
   int _perfThermal = 0; // 0=正常 1=偏热 2=热 3=很热
   int _perfBattery = -1;
