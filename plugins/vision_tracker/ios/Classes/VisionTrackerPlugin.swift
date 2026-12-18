@@ -1,4 +1,4 @@
-﻿import Flutter
+import Flutter
 import UIKit
 import Vision
 import CoreGraphics
@@ -85,6 +85,17 @@ public class VisionTrackerPlugin: NSObject, FlutterPlugin,
       handleDetectYolo(call, result: result)
     case "perfInfo":
       result(perfInfo())
+    case "deviceInfo":
+      var u = utsname()
+      uname(&u)
+      let model = withUnsafePointer(to: &u.machine) {
+        $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
+      }
+      result([
+        "model": model,
+        "system": UIDevice.current.systemName,
+        "version": UIDevice.current.systemVersion,
+      ])
     case "startCamera":
       handleStartCamera(call, result: result)
     case "stopCamera":
