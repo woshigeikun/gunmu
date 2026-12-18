@@ -92,6 +92,18 @@ class VisionTracker {
     } catch (_) {}
   }
 
+  /// 设备/系统信息(iOS 返回机型标识如 iPhone16,2;其他平台返回空)。
+  static Future<Map<String, String>> deviceInfo() async {
+    if (!isSupported) return const {};
+    try {
+      final raw = await _ch.invokeMethod<Map<dynamic, dynamic>>('deviceInfo');
+      if (raw == null) return const {};
+      return raw.map((k, v) => MapEntry(k.toString(), v.toString()));
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// 性能/温度信息:{'thermal': 0..3, 'battery': 0..100, 'charging': 0/1}
   /// thermal:0=正常 1=偏热 2=热 3=很热(iOS 无公开电池温度接口,
   /// 用 ProcessInfo.thermalState 表示系统的热压力)
