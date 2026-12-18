@@ -1630,6 +1630,28 @@ class _CameraPageState extends State<CameraPage> {
   /// 抓屏区域诊断(归一化到整屏):坐标换算出错时,这行数字能直接定位
   String _regionText = '';
 
+  /// 录制期间 YOLO 检出的 screen(1) / bound(0) 框(图像归一化坐标)
+  final List<Rect> _yoloScreenLog = [];
+  final List<Rect> _yoloBoundLog = [];
+
+  /// 等距校正开关(导出时用两个框做椭圆→正圆 + 居中)
+  bool _rectifyOn = true; // ignore: prefer_final_fields
+
+  /// 取一组矩形各分量的中位数 —— 比平均更抗单帧误检
+  Rect? _medianRect(List<Rect> rs) {
+    if (rs.length < 3) return null;
+    double med(List<double> xs) {
+      xs.sort();
+      return xs[xs.length ~/ 2];
+    }
+
+    final l = rs.map((r) => r.left).toList();
+    final t = rs.map((r) => r.top).toList();
+    final r2 = rs.map((r) => r.right).toList();
+    final b = rs.map((r) => r.bottom).toList();
+    return Rect.fromLTRB(med(l), med(t), med(r2), med(b));
+  }
+
   /// 是否加载了 YOLO 模型(决定录像前是否跑预览检测)
   bool get _yoloOn => _yoloStatus.startsWith('已加载');
 
@@ -1737,6 +1759,24 @@ class _CameraPageState extends State<CameraPage> {
             img.dx,
             img.dy,
           ]);
+          // 同时记录 bound(0) / screen(1) 两个框(图像归一化坐标),
+          // 导出时用它们的中位数做"等距校正":把 screen 拉成正圆并居中,
+          // bound 与 screen 的间距就会四周相等。
+          for (final b in list) {
+            if (b.$2 < 0.4) continue;
+            final a = _screenToImage(b.$1.topLeft);
+            final c = _screenToImage(b.$1.bottomRight);
+            final rr = Rect.fromPoints(a, c);
+            if (rr.width < 0.02 || rr.height < 0.02) continue;
+            if (b.$3 == 1) {
+              _yoloScreenLog.add(rr);
+            } else {
+              _yoloBoundLog.add(rr);
+            }
+          }
+          // 只保留最近 240 个,避免越积越多
+          if (_yoloScreenLog.length > 240) _yoloScreenLog.removeAt(0);
+          if (_yoloBoundLog.length > 240) _yoloBoundLog.removeAt(0);
         }
         setState(() {});
       }
@@ -1888,6 +1928,11 @@ class _CameraPageState extends State<CameraPage> {
         // 停掉录制中的抓屏跟踪(必须在快照日志之前,保证数据完整)
         await _stopLiveTracking();
         final liveTrackSnapshot = List<List<double>>.from(_liveLog);
+        // 等距校正所需的两个框中位数(没有足够样本时为 null)
+        final screenSnap = _medianRect(List<Rect>.from(_yoloScreenLog));
+        final boundSnap = _medianRect(List<Rect>.from(_yoloBoundLog));
+        _yoloScreenLog.clear();
+        _yoloBoundLog.clear();
         // 录像结束,恢复实时识别
         if (_liveDetect || _yoloOn) unawaited(_resumeLive());
         // 快照本段数据:后台渲染期间可以继续拍摄,不能被下一段覆盖
@@ -1915,6 +1960,8 @@ class _CameraPageState extends State<CameraPage> {
             // 录制中实时抓屏得到的轨迹(/秒, 目标x, 目标y,成片帧归一化):
             // 有它就不必再"后期找检查点",导出能省掉整段重识别与时空对齐
             liveTrack: liveTrackSnapshot,
+            screenBox: screenSnap,
+            boundBox: boundSnap,
           ),
         );
       }
@@ -1946,6 +1993,8 @@ class _CameraPageState extends State<CameraPage> {
     double stabFov = 66,
     Rect? lockBox,
     List<List<double>> liveTrack = const [],
+    Rect? screenBox,
+    Rect? boundBox,
   }) async {
     final job = RenderJob();
     setState(() {
@@ -1974,6 +2023,8 @@ class _CameraPageState extends State<CameraPage> {
         stabFov: stabFov,
         lockBox: lockBox,
         liveTrack: liveTrack,
+        screenBox: screenBox,
+        boundBox: boundBox,
       );
       job
         ..progress = 1.0
@@ -2428,6 +2479,8 @@ class _CameraPageState extends State<CameraPage> {
     double stabFov = 66,
     Rect? lockBox,
     List<List<double>> liveTrack = const [],
+    Rect? screenBox,
+    Rect? boundBox,
   }) async {
     final docs = await getApplicationDocumentsDirectory();
     final folder = Directory('${docs.path}/录像');
@@ -2496,7 +2549,46 @@ class _CameraPageState extends State<CameraPage> {
       width = height;
       height = t;
     }
-    final String vfPrefix = needRotate ? 'transpose=$transposeMode,' : '';
+    final String rawPrefix = needRotate ? 'transpose=$transposeMode,' : '';
+
+    // ── 两框等距校正(用 YOLO 的 screen / bound 框中位数)──
+    // 目标:把 screen 框(会是椭圆)各向异性拉成**正方形**并居中,
+    // 那么 bound 框自然也是正方形、四周留白相等 —— 即"两框距离处处相等"。
+    // 只在两条轴中**放大较短的一边**(不缩小长边),尽量保住分辨率。
+    // 上限:拉伸不超过 1.8 倍,避免极端检出错检把画面拉变形。
+    String rectChain = '';
+    if (_rectifyOn && screenBox != null) {
+      final ws = screenBox.width * width;
+      final hs = screenBox.height * height;
+      final cx = screenBox.center.dx * width;
+      final cy = screenBox.center.dy * height;
+      if (ws > width * 0.05 && hs > height * 0.05) {
+        double sx = 1.0, sy = 1.0;
+        if (ws > hs) {
+          sy = (ws / hs).clamp(1.0, 1.8);
+        } else {
+          sx = (hs / ws).clamp(1.0, 1.8);
+        }
+        final sw = ((width * sx) / 2).floor() * 2;
+        final sh = ((height * sy) / 2).floor() * 2;
+        // 屏幕中心在缩放后画框里的位置 → 需要裁切的偏移,使中心落到输出中心
+        final ox = (cx * sx - width / 2).round();
+        final oy = (cy * sy - height / 2).round();
+        // 缩放后整帧比输出小/偏移时,先用 pad(镜像填充)扩边,裁切才合法
+        final padL = ox < 0 ? -ox + 8 : 8;
+        final padT = oy < 0 ? -oy + 8 : 8;
+        final padR = (ox + width) > sw ? (ox + width - sw) + 8 : 8;
+        final padB = (oy + height) > sh ? (oy + height - sh) + 8 : 8;
+        final pw = sw + padL + padR;
+        final ph = sh + padT + padB;
+        rectChain =
+            'scale=$sw:$sh:flags=bilinear,'
+            'pad=$pw:$ph:$padL:$padT:black,'
+            'fillborders=left=$padL:right=$padR:top=$padT:bottom=$padB:mode=mirror,'
+            'crop=$width:$height:${padL + ox}:${padT + oy},';
+      }
+    }
+    final String vfPrefix = '$rawPrefix$rectChain';
 
     final workDir = Directory('${docs.path}/work');
     if (!workDir.existsSync()) workDir.createSync(recursive: true);
@@ -3998,6 +4090,32 @@ class _CameraPageState extends State<CameraPage> {
                           },
                         ),
                         const Divider(color: Colors.white12, height: 1),
+                        // 两框等距校正:用录制时 YOLO 检出的 screen/bound 框中位数,
+                        // 导出时把 screen 拉成正圆并居中 → bound 与 screen 的间距
+                        // 四周相等。需要录制时两个框都检出(至少 3 帧)。
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _rectifyOn,
+                          activeThumbColor: Colors.redAccent,
+                          title: const Text(
+                            '两框等距校正(YOLO)',
+                            style: TextStyle(color: Colors.white, fontSize: 15),
+                          ),
+                          subtitle: Text(
+                            _rectifyOn
+                                ? '导出时把 screen 框拉成正圆并居中,使 bound 与 screen '
+                                      '间距四周相等'
+                                : '关闭:不校正变形',
+                            style: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 11,
+                            ),
+                          ),
+                          onChanged: (v) {
+                            setState(() => _rectifyOn = v);
+                            setSheetState(() {});
+                          },
+                        ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: _circularView,
