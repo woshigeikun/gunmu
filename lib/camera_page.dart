@@ -13,6 +13,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'platform_caps.dart';
+
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1087,6 +1090,28 @@ class _CameraPageState extends State<CameraPage> {
                     const Text(
                       '修改后需要重新启动相机预览生效。若设备不支持所选组合,将自动回退到 高清/30fps。',
                       style: TextStyle(color: Colors.white38, fontSize: 11),
+                    ),
+                    const SizedBox(height: 12),
+                    // 系统能力探测结果(只读):后台导出按系统/版本自动选择,
+                    // iOS 26+ 灵动岛 / iOS 15~25 画中画 / Android 前台服务。
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.perm_device_information,
+                          size: 16,
+                          color: Colors.white38,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '后台导出方式:${PlatformCaps.bgExportLabel}',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
