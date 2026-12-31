@@ -43,6 +43,8 @@ dependencies:
   share_plus:
   video_player:
   sensors_plus:
+  # 录像期间禁止自动锁屏(iOS isIdleTimerDisabled / Android FLAG_KEEP_SCREEN_ON)
+  wakelock_plus: ^1.2.8
   # 本地插件:用 iOS Vision 框架做目标跟踪(CocoaPods 会自动编译其 Swift 源码,
   # 不需要手改 Xcode 工程文件)
   vision_tracker:
