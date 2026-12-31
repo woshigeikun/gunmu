@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'platform_caps.dart';
 
@@ -2138,6 +2139,9 @@ class _CameraPageState extends State<CameraPage> {
             _hint = '';
           });
         }
+        // 录像期间禁止自动锁屏:锁屏会让 App 进入后台,相机被系统挂起/停录。
+        // (iOS 用 isIdleTimerDisabled,安卓用 FLAG_KEEP_SCREEN_ON)
+        unawaited(WakelockPlus.enable());
         // 录制中实时抓屏跟踪:录像时 iOS 不能取图像流,但 ReplayKit 能抓屏,
         // 屏里就有相机预览 → 用它做实时画框和跟随稳定。
         _startLiveTracking();
@@ -2160,6 +2164,8 @@ class _CameraPageState extends State<CameraPage> {
 
         final XFile file = await cam.stopVideoRecording();
         if (mounted) setState(() => _recording = false);
+        // 恢复自动锁屏
+        unawaited(WakelockPlus.disable());
         // 停掉录制中的抓屏跟踪(必须在快照日志之前,保证数据完整)
         await _stopLiveTracking();
         final liveTrackSnapshot = List<List<double>>.from(_liveLog);
@@ -2201,6 +2207,7 @@ class _CameraPageState extends State<CameraPage> {
         );
       }
     } catch (e) {
+      unawaited(WakelockPlus.disable());
       if (mounted) {
         setState(() {
           _recording = false;
@@ -2243,6 +2250,8 @@ class _CameraPageState extends State<CameraPage> {
     // 弹出进度窗(不等待,渲染并行进行)
     _renderDialogOpen = true;
     unawaited(_showRenderDialog(job));
+    // 导出期间保持常亮:锁屏会让 App 进入后台、导出被系统挂起
+    unawaited(WakelockPlus.enable());
 
     try {
       await _renderVideo(
@@ -2286,6 +2295,8 @@ class _CameraPageState extends State<CameraPage> {
       if (mounted) setState(() => _hint = '导出失败: $e');
     } finally {
       _popRenderDialog();
+      // 导出结束恢复自动锁屏(除非此刻正在录像)
+      if (!_recording) unawaited(WakelockPlus.disable());
       // 无论成功、失败还是转为后台渲染,都清一次临时文件:
       // 抽帧文件动辄几百 MB,留着就是存储泄漏。
       unawaited(_purgeWork(quiet: true));
@@ -6124,6 +6135,8 @@ class _CameraPageState extends State<CameraPage> {
 
   @override
   void dispose() {
+    // 页面销毁时恢复自动锁屏(否则会一直常亮下去)
+    unawaited(WakelockPlus.disable());
     _ticker?.cancel();
     _liveTimer?.cancel();
     _liveTimer = null;
