@@ -981,178 +981,185 @@ class _CameraPageState extends State<CameraPage> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context2, setSheetState) {
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Text(
-                          '录制设置',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const Spacer(),
-                        // 版本号:放在设置界面右上角,方便确认"装的是哪一版"
-                        Text(
-                          kBuildTag,
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      '画质',
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _qualityOptions.map((q) {
-                        final sel = q.$1 == _quality;
-                        return ChoiceChip(
-                          label: Text(
-                            '${q.$2} ${q.$3}',
+            // 内容变多之后(画质/帧率/性能HUD/后台导出/系统与功能),
+            // 不能滚动的 Column 会把底部按钮挤出屏幕 —— 必须限高 + 可滚动。
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context2).size.height * 0.85,
+              ),
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Text(
+                            '录制设置',
                             style: TextStyle(
-                              fontSize: 12,
-                              color: sel ? Colors.black : Colors.white,
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          selected: sel,
-                          selectedColor: Colors.redAccent,
-                          backgroundColor: Colors.black,
-                          side: BorderSide(
-                            color: sel ? Colors.redAccent : Colors.white24,
-                          ),
-                          onSelected: (_) =>
-                              setSheetState(() => _quality = q.$1),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      '帧率',
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [24, 30, 60].map((f) {
-                        final sel = f == _fps;
-                        return ChoiceChip(
-                          label: Text(
-                            '$f fps',
-                            style: TextStyle(
-                              color: sel ? Colors.black : Colors.white,
-                            ),
-                          ),
-                          selected: sel,
-                          selectedColor: Colors.redAccent,
-                          backgroundColor: Colors.black,
-                          side: BorderSide(
-                            color: sel ? Colors.redAccent : Colors.white24,
-                          ),
-                          onSelected: (_) => setSheetState(() => _fps = f),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 8),
-                    // 性能/温度 HUD:屏幕上方以 50% 透明度显示温度状态、
-                    // 界面帧率、电量与陀螺仪频率,用来判断手机是否在吃力。
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _perfHud,
-                      activeThumbColor: Colors.redAccent,
-                      title: const Text(
-                        '显示性能/温度',
-                        style: TextStyle(color: Colors.white, fontSize: 15),
-                      ),
-                      subtitle: const Text(
-                        '屏幕上方 50% 透明悬浮:温度状态 · 帧率 · 电量 · 陀螺仪',
-                        style: TextStyle(color: Colors.white38, fontSize: 11),
-                      ),
-                      onChanged: (v) {
-                        setState(() => _perfHud = v);
-                        setSheetState(() {});
-                        if (v) _startPerfPolling();
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      '修改后需要重新启动相机预览生效。若设备不支持所选组合,将自动回退到 高清/30fps。',
-                      style: TextStyle(color: Colors.white38, fontSize: 11),
-                    ),
-                    const SizedBox(height: 12),
-                    // 系统能力探测结果(只读):后台导出按系统/版本自动选择,
-                    // iOS 26+ 灵动岛 / iOS 15~25 画中画 / Android 前台服务。
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.perm_device_information,
-                          size: 16,
-                          color: Colors.white38,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '后台导出方式:'
-                            '${PlatformCaps.labelOf(PlatformCaps.resolveBg(_bgExportPref))}',
+                          const Spacer(),
+                          // 版本号:放在设置界面右上角,方便确认"装的是哪一版"
+                          Text(
+                            kBuildTag,
                             style: const TextStyle(
                               color: Colors.white54,
                               fontSize: 12,
                             ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        '画质',
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _qualityOptions.map((q) {
+                          final sel = q.$1 == _quality;
+                          return ChoiceChip(
+                            label: Text(
+                              '${q.$2} ${q.$3}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: sel ? Colors.black : Colors.white,
+                              ),
+                            ),
+                            selected: sel,
+                            selectedColor: Colors.redAccent,
+                            backgroundColor: Colors.black,
+                            side: BorderSide(
+                              color: sel ? Colors.redAccent : Colors.white24,
+                            ),
+                            onSelected: (_) =>
+                                setSheetState(() => _quality = q.$1),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        '帧率',
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [24, 30, 60].map((f) {
+                          final sel = f == _fps;
+                          return ChoiceChip(
+                            label: Text(
+                              '$f fps',
+                              style: TextStyle(
+                                color: sel ? Colors.black : Colors.white,
+                              ),
+                            ),
+                            selected: sel,
+                            selectedColor: Colors.redAccent,
+                            backgroundColor: Colors.black,
+                            side: BorderSide(
+                              color: sel ? Colors.redAccent : Colors.white24,
+                            ),
+                            onSelected: (_) => setSheetState(() => _fps = f),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 8),
+                      // 性能/温度 HUD:屏幕上方以 50% 透明度显示温度状态、
+                      // 界面帧率、电量与陀螺仪频率,用来判断手机是否在吃力。
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _perfHud,
+                        activeThumbColor: Colors.redAccent,
+                        title: const Text(
+                          '显示性能/温度',
+                          style: TextStyle(color: Colors.white, fontSize: 15),
                         ),
-                      ],
-                    ),
-                    // 系统与功能详情页:列出当前设备与每一项能力的可用性
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 32),
+                        subtitle: const Text(
+                          '屏幕上方 50% 透明悬浮:温度状态 · 帧率 · 电量 · 陀螺仪',
+                          style: TextStyle(color: Colors.white38, fontSize: 11),
                         ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showDeviceCapsDialog();
+                        onChanged: (v) {
+                          setState(() => _perfHud = v);
+                          setSheetState(() {});
+                          if (v) _startPerfPolling();
                         },
-                        icon: const Icon(
-                          Icons.info_outline,
-                          size: 16,
-                          color: Colors.redAccent,
-                        ),
-                        label: const Text(
-                          '查看系统与功能',
-                          style: TextStyle(
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        '修改后需要重新启动相机预览生效。若设备不支持所选组合,将自动回退到 高清/30fps。',
+                        style: TextStyle(color: Colors.white38, fontSize: 11),
+                      ),
+                      const SizedBox(height: 12),
+                      // 系统能力探测结果(只读):后台导出按系统/版本自动选择,
+                      // iOS 26+ 灵动岛 / iOS 15~25 画中画 / Android 前台服务。
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.perm_device_information,
+                            size: 16,
+                            color: Colors.white38,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '后台导出方式:'
+                              '${PlatformCaps.labelOf(PlatformCaps.resolveBg(_bgExportPref))}',
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      // 系统与功能详情页:列出当前设备与每一项能力的可用性
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 32),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _showDeviceCapsDialog();
+                          },
+                          icon: const Icon(
+                            Icons.info_outline,
+                            size: 16,
                             color: Colors.redAccent,
-                            fontSize: 12,
+                          ),
+                          label: const Text(
+                            '查看系统与功能',
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _applySettings();
-                        },
-                        child: const Text('应用并重启预览'),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _applySettings();
+                          },
+                          child: const Text('应用并重启预览'),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
